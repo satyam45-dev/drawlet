@@ -7,8 +7,7 @@ export type StoredCredential = SealedKey & { id: string; provider: string };
 export type Resolved = {
   apiKey: string;
   model?: string;
-  credentialId: string | null;
-  onPlatformKey: boolean;
+  credentialId: string;
 };
 
 export type Preference = {
@@ -26,27 +25,14 @@ const MODEL_FIELD: Record<AITask, keyof Preference> = {
   chat: "modelChat",
 };
 
-export const FREE_TIER_DAILY_CALLS = Number(process.env.AI_FREE_TIER_DAILY_CALLS ?? 10);
+export const NEEDS_KEY = "Add your OpenAI API key in AI settings (the key icon on your rooms page) to use AI features.";
 
-// byok first, then platform key, then quota error; the credential is never cached or logged
+// AI runs only on the user's own key; the credential is never cached or logged
 export function resolveCredential(
   task: AITask,
   pref: Preference | null,
   credential: StoredCredential | null,
-  platformCallsToday: number,
 ): Resolved {
-  const model = pref?.[MODEL_FIELD[task]] ?? undefined;
-
-  if (credential) {
-    return { apiKey: open(credential), model, credentialId: credential.id, onPlatformKey: false };
-  }
-
-  const platformKey = process.env.OPENAI_API_KEY;
-  if (!platformKey) throw new AIError("auth", "Add your own API key to use AI features.");
-
-  if (platformCallsToday >= FREE_TIER_DAILY_CALLS) {
-    throw new AIError("auth", `Free tier limit of ${FREE_TIER_DAILY_CALLS} calls/day reached. Add your own API key to continue.`);
-  }
-
-  return { apiKey: platformKey, model, credentialId: null, onPlatformKey: true };
+  if (!credential) throw new AIError("auth", NEEDS_KEY);
+  return { apiKey: open(credential), model: pref?.[MODEL_FIELD[task]] ?? undefined, credentialId: credential.id };
 }

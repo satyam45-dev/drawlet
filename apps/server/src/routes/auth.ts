@@ -12,6 +12,7 @@ import {
   signToken,
 } from "../lib/auth";
 import { mailConfigured, sendMail } from "../lib/mail";
+import { clearFailures, lockedFor, recordFailure } from "../lib/signin-limit";
 import { mailHtml } from "../lib/mail-html";
 
 export const auth: Router = Router();
@@ -123,10 +124,24 @@ auth.post("/sign-in", async (req, res) => {
   const parsed = SignInSchema.safeParse(bodyOf(req));
   if (!parsed.success) return void res.status(400).json({ message: firstIssue(parsed.error) });
 
+  const email = parsed.data.email.toLowerCase();
+  const wait = lockedFor(email);
+  if (wait > 0) {
+    const minutes = Math.max(1, Math.round(wait / 60_000));
+    res.setHeader("Retry-After", String(Math.ceil(wait / 1000)));
+    return void res.status(429).json({
+      message: `Too many wrong passwords for this email. Try again in ${minutes} min, or reset your password.`,
+    });
+  }
+
   const user = await findUserByEmail(parsed.data.email);
   const valid = user ? await bcrypt.compare(parsed.data.password, user.password) : false;
   // same message either way so sign-in doesn't reveal which emails exist
-  if (!user || !valid) return void res.status(401).json({ message: "Incorrect email or password!" });
+  if (!user || !valid) {
+    recordFailure(email);
+    return void res.status(401).json({ message: "Incorrect email or password!" });
+  }
+  clearFailures(email);
 
   return void res.json({ token: signToken(user.id, user.password), name: user.name, userId: user.id });
 });

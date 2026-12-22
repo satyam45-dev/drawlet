@@ -100,13 +100,13 @@ ai.post("/diagram", async (req, res) => {
     return void res.status(400).json({ message: "Describe what you want to draw." });
   }
   try {
-    const { result, onPlatformKey } = await callAI({
+    const { result } = await callAI({
       userId: res.locals.userId, task: "diagram", system: DIAGRAM_SYSTEM, user: prompt.trim(),
       schema: DiagramSchema, schemaName: "diagram",
     });
     const diagram = clamp(result.data);
     if (diagram.elements.length < 2) return void res.status(502).json({ message: "The model returned too little to draw." });
-    return void res.json({ diagram, model: result.model, usage: result.usage, onPlatformKey });
+    return void res.json({ diagram, model: result.model, usage: result.usage });
   } catch (err) {
     return void aiFailure(res, err, "diagram_failed", "Diagram generation failed.");
   }

@@ -2,7 +2,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { seal } from "./crypto.ts";
-import { resolveCredential, FREE_TIER_DAILY_CALLS } from "./credentials.ts";
+import { resolveCredential, NEEDS_KEY } from "./credentials.ts";
 
 const pref = {
   credentialId: null,
@@ -14,37 +14,22 @@ const pref = {
 
 before(() => {
   process.env.AI_KEY_ENCRYPTION_KEY = randomBytes(32).toString("base64");
-  process.env.OPENAI_API_KEY = "sk-platform-key";
 });
 
-test("a user credential wins and is not quota limited", () => {
+test("the user's credential is used, with the per-task model", () => {
   const cred = { ...seal("sk-user-key"), id: "c1", provider: "openai" };
-  const r = resolveCredential("diagram", pref, cred, 9999);
+  const r = resolveCredential("diagram", pref, cred);
   assert.equal(r.apiKey, "sk-user-key");
   assert.equal(r.credentialId, "c1");
-  assert.equal(r.onPlatformKey, false);
+  assert.equal(r.model, "gpt-5-nano");
+  assert.equal(resolveCredential("chat", pref, cred).model, undefined);
 });
 
-test("no credential falls back to the platform key", () => {
-  const r = resolveCredential("diagram", pref, null, 0);
-  assert.equal(r.apiKey, "sk-platform-key");
-  assert.equal(r.onPlatformKey, true);
-});
-
-test("the free tier runs out", () => {
-  assert.throws(
-    () => resolveCredential("diagram", pref, null, FREE_TIER_DAILY_CALLS),
-    /Free tier limit/,
-  );
-});
-
-test("per-task model preference is applied", () => {
-  assert.equal(resolveCredential("diagram", pref, null, 0).model, "gpt-5-nano");
-  assert.equal(resolveCredential("chat", pref, null, 0).model, undefined);
-});
-
-test("no key anywhere asks the user for one", () => {
-  delete process.env.OPENAI_API_KEY;
-  assert.throws(() => resolveCredential("diagram", pref, null, 0), /Add your own API key/);
+test("without the user's own key, AI is refused even when the server has one", () => {
   process.env.OPENAI_API_KEY = "sk-platform-key";
+  try {
+    assert.throws(() => resolveCredential("diagram", pref, null), (err: Error) => err.message === NEEDS_KEY);
+  } finally {
+    delete process.env.OPENAI_API_KEY;
+  }
 });
