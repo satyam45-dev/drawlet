@@ -8,7 +8,7 @@ export type { AITask } from "./models.ts";
 export { AIError, isAIError } from "./errors.ts";
 export { seal, open, fingerprint, last4, type SealedKey } from "./crypto.ts";
 export { redact } from "./redact.ts";
-export { resolveCredential, FREE_TIER_DAILY_CALLS, type Preference, type StoredCredential } from "./credentials.ts";
+export { resolveCredential, NEEDS_KEY, type Preference, type StoredCredential } from "./credentials.ts";
 export { PRICES, modelFor, ladderFor, activeModels, costOf } from "./models.ts";
 export { EvaluationSchema, EditDiffSchema, EVALUATE_SYSTEM, EDIT_SYSTEM, EDITABLE_FIELDS, AnswerSchema, ANSWER_SYSTEM, type Evaluation, type EditDiff } from "./review.ts";
 export { IntentSchema, INTENT_SYSTEM, type Intent } from "./intent.ts";
@@ -28,7 +28,7 @@ export type GenerateRequest<T> = {
   user: string;
   schema: ZodType<T>;
   schemaName?: string;
-  apiKey?: string;
+  apiKey: string;
   model?: string;
   signal?: AbortSignal;
 };
@@ -38,10 +38,7 @@ const MAX_ATTEMPTS = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function callOpenAI<T>(req: GenerateRequest<T>, model: string): Promise<AIResult<T>> {
-  const apiKey = req.apiKey ?? process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new AIError("auth", "No OpenAI API key available.");
-
-  const client = new OpenAI({ apiKey });
+  const client = new OpenAI({ apiKey: req.apiKey });
   const startedAt = Date.now();
 
   const res = await client.responses.parse({
@@ -108,13 +105,10 @@ export async function* streamText(req: {
   task: AITask;
   system: string;
   user: string;
-  apiKey?: string;
+  apiKey: string;
   model?: string;
 }): AsyncGenerator<string> {
-  const apiKey = req.apiKey ?? process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new AIError("auth", "No OpenAI API key available.");
-
-  const client = new OpenAI({ apiKey });
+  const client = new OpenAI({ apiKey: req.apiKey });
   let last: AIError | undefined;
   for (const model of ladderFor(req.task, req.model)) {
     let started = false;

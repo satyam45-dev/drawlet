@@ -120,12 +120,6 @@ async function whoPays(userId: string) {
     const where = pref?.credentialId ? { id: pref.credentialId, userId } : { userId };
     const cred = await tx.aICredential.findFirst({ where, orderBy: { createdAt: "desc" } });
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const platformToday = await tx.aIUsage.count({
-      where: { userId, credentialId: null, createdAt: { gte: today } },
-    });
-
     const resolved = resolveCredential("chat", pref, cred && {
       id: cred.id,
       provider: cred.provider,
@@ -133,7 +127,7 @@ async function whoPays(userId: string) {
       iv: Buffer.from(cred.iv),
       authTag: Buffer.from(cred.authTag),
       keyVersion: cred.keyVersion,
-    }, platformToday);
+    });
 
     const usage = await tx.aIUsage.create({
       data: {

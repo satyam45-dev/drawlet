@@ -104,7 +104,7 @@ export default function KeyManager() {
         </Link>
         <h1 className="text-xl font-semibold">AI settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Add your own provider key to lift the free-tier limit. Keys are encrypted and never shown again.
+          AI features run on your own OpenAI key. It is encrypted and never shown again.
         </p>
       </div>
 
@@ -113,7 +113,7 @@ export default function KeyManager() {
 
         {keys.length === 0 ? (
           <p className="rounded-lg border border-border/60 p-4 text-sm text-muted-foreground">
-            No keys yet — AI features run on the shared free tier.
+            No key yet — add one below to turn on AI features.
           </p>
         ) : (
           <ul className="space-y-2">

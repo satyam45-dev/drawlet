@@ -41,14 +41,12 @@ export async function callAI<T>(opts: {
     },
   });
 
-  if (resolved.credentialId) {
-    await prismaClient.aICredential.update({
-      where: { id: resolved.credentialId },
-      data: { lastUsedAt: new Date() },
-    });
-  }
+  await prismaClient.aICredential.update({
+    where: { id: resolved.credentialId },
+    data: { lastUsedAt: new Date() },
+  });
 
-  return { result, onPlatformKey: resolved.onPlatformKey };
+  return { result };
 }
 
 // count-then-insert races under bursts, so an advisory lock serialises it per user
@@ -67,13 +65,7 @@ async function reserve(
       throw new AIError("rate_limit", "Slow down a moment — too many AI requests.");
     }
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const platformCallsToday = await tx.aIUsage.count({
-      where: { userId, credentialId: null, createdAt: { gte: today } },
-    });
-
-    const resolved = resolveCredential(task, pref, credential, platformCallsToday);
+    const resolved = resolveCredential(task, pref, credential);
 
     const row = await tx.aIUsage.create({
       data: {
