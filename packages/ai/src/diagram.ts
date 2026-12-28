@@ -61,6 +61,22 @@ const clampNum = (v: unknown, lo: number, hi: number, fallback: number) =>
 const slug = (v: string, fallback: string) =>
   v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || fallback;
 
+// connection labels are drawn at 14px, about 0.55em a character, plus room for the arrowhead
+const labelRoom = (label: string) => label.length * 14 * 0.55 + 36;
+
+// spread the columns until every label on a sideways arrow fits between its two boxes
+function spreadForLabels(elements: DiagramNode[], connections: DiagramConnection[]) {
+  const byId = new Map(elements.map((e) => [e.id, e]));
+  let stretch = 1;
+  for (const c of connections) {
+    const [a, b] = [byId.get(c.from)!, byId.get(c.to)!].sort((p, q) => p.x - q.x) as [DiagramNode, DiagramNode];
+    const gap = b.x - (a.x + a.width);
+    const stacked = Math.max(b.y - (a.y + a.height), a.y - (b.y + b.height)) >= gap;
+    if (c.label && gap > 0 && !stacked) stretch = Math.max(stretch, (a.width + labelRoom(c.label)) / (b.x - a.x));
+  }
+  if (stretch > 1) for (const e of elements) e.x = Math.round(e.x * stretch);
+}
+
 // trust boundary: a hallucinating model must not put nonsense on someone's canvas
 export function clamp(raw: z.infer<typeof DiagramSchema>, theme: Theme = "light"): Diagram {
   const elements = raw.elements.slice(0, MAX_NODES).map((n, i) => {
@@ -90,6 +106,7 @@ export function clamp(raw: z.infer<typeof DiagramSchema>, theme: Theme = "light"
     // models routinely invent edges to nodes they never emitted
     .filter((c) => ids.has(c.from) && ids.has(c.to) && c.from !== c.to);
 
+  spreadForLabels(elements, connections);
   return { title: raw.title.trim().slice(0, 80) || "Diagram", elements, connections };
 }
 

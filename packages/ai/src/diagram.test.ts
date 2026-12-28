@@ -47,3 +47,18 @@ test("every node gets a colour and a non-empty label", () => {
   assert.equal(out.elements[0]!.label, "Step 1");
   assert.equal(out.title, "Diagram");
 });
+
+test("columns spread until a long arrow label fits between its boxes", () => {
+  const box = (id: string, x: number, y = 0) => ({ id, type: "rectangle" as const, label: id, x, y, width: 240, height: 96 });
+  const diagram = (label: string) =>
+    clamp({
+      title: "t",
+      elements: [box("a", 0), box("b", 300), box("c", 600), box("d", 600, 170)],
+      connections: [{ id: "1", from: "a", to: "b", label }, { id: "2", from: "c", to: "d", label: "straight down, needs no width" }],
+    });
+  const [a, b, c, d] = diagram("API requests").elements;
+  assert.ok(b!.x - (a!.x + a!.width) >= "API requests".length * 14 * 0.55, "the label fits in the gap");
+  assert.equal(c!.x, d!.x, "columns stay aligned");
+  assert.ok(Math.abs(c!.x - 2 * b!.x) <= 1, "columns stay evenly spaced");
+  assert.deepEqual(diagram("").elements.map((e) => e.x), [0, 300, 600, 600], "no labels, no change");
+});
