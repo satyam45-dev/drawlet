@@ -263,7 +263,7 @@ export default function FeatureTiles() {
       <Tile className="md:col-span-2" title="Rooms with a code" description="Share the code, and add a password when the room should stay private.">
         <RoomCode />
       </Tile>
-      <Tile className="md:col-span-2" title="Undo the whole room shares" description="Undo and redo are saved with the board, so history survives a refresh.">
+      <Tile className="md:col-span-2" title="Undo the whole room shares" description="Undo or redo a change and everyone in the room sees it. The board is saved; undo history lasts until you refresh.">
         <UndoRoom />
       </Tile>
       <Tile className="md:col-span-2" title="Images and video" description="Drop screenshots or clips onto the canvas next to the sketch.">

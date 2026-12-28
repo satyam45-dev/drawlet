@@ -20,7 +20,7 @@ export const auth: Router = Router();
 const firstIssue = (err: { issues: { message: string }[] }) => err.issues[0]?.message ?? "Incorrect Inputs";
 
 // new accounts are stored lowercased; older ones may have capitals, so fall back to a case-blind match
-const findUserByEmail = async (email: string) =>
+export const findUserByEmail = async (email: string) =>
   (await prismaClient.user.findUnique({ where: { email } })) ??
   prismaClient.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
 
@@ -35,12 +35,13 @@ function mailedRecently(email: string): boolean {
 }
 
 // never build links from the Host header, a caller could point them elsewhere
-function appUrl(): string | null {
-  const dev = process.env.NODE_ENV !== "production";
-  const url = process.env.APP_URL ?? (dev ? "http://localhost:3001" : undefined);
-  if (!url || (!mailConfigured() && !dev)) return null;
-  return url.replace(/\/+$/, "");
+export function webUrl(): string | null {
+  const url = process.env.APP_URL ?? (process.env.NODE_ENV !== "production" ? "http://localhost:3001" : undefined);
+  return url?.replace(/\/+$/, "") ?? null;
 }
+
+// the base for emailed links; null when this server can't send them
+const appUrl = () => (mailConfigured() || process.env.NODE_ENV !== "production" ? webUrl() : null);
 
 type Mail = { subject: string; heading: string; intro: string; button: string; link: string; note: string };
 

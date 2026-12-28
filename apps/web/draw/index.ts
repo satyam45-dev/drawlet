@@ -243,11 +243,11 @@ export class Game {
 
   // one history entry and one frame, so a generated diagram is a single undo
   sendChat(text: string, board: string) {
-    this.socket.send(JSON.stringify({ type: "chat_message", roomId: Number(this.roomId), text, board }));
+    this.socket.send(JSON.stringify({ type: "chat_message", roomId: this.roomId, text, board }));
   }
 
   broadcastAIActivity(state: "generating" | "idle") {
-    this.socket.send(JSON.stringify({ type: "ai_activity", roomId: Number(this.roomId), state }));
+    this.socket.send(JSON.stringify({ type: "ai_activity", roomId: this.roomId, state }));
   }
 
   // adds, edits and removals undo as one change
@@ -339,7 +339,7 @@ export class Game {
     this.clearCanvas();
     this.socket.send(JSON.stringify({
       type: "board",
-      roomId: Number(this.roomId),
+      roomId: this.roomId,
       message: JSON.stringify({ reorder: this.existingShapes.map((s) => s.id).filter(Boolean) }),
     }));
   }
@@ -711,7 +711,7 @@ export class Game {
     shape.version = (shape.version ?? 0) + 1;
     this.socket.send(JSON.stringify({
       type: "board",
-      roomId: Number(this.roomId),
+      roomId: this.roomId,
       message: JSON.stringify({ shape }),
     }));
   }
@@ -720,7 +720,7 @@ export class Game {
     shapes.forEach((s) => { s.version = (s.version ?? 0) + 1; });
     this.socket.send(JSON.stringify({
       type: "board",
-      roomId: Number(this.roomId),
+      roomId: this.roomId,
       message: JSON.stringify({ shapes }),
     }));
   }
@@ -728,7 +728,7 @@ export class Game {
   private sendErase(ids: string[]) {
     this.socket.send(JSON.stringify({
       type: "board",
-      roomId: Number(this.roomId),
+      roomId: this.roomId,
       message: JSON.stringify({ erase: ids }),
     }));
   }
@@ -1213,7 +1213,7 @@ export class Game {
   private sendSnapshot(upTo: number) {
     this.socket.send(JSON.stringify({
       type: "board",
-      roomId: Number(this.roomId),
+      roomId: this.roomId,
       message: JSON.stringify({ snapshot: true, upTo, shapes: this.existingShapes }),
     }));
   }

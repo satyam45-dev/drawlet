@@ -189,6 +189,12 @@ export default function ChangePasswordForm() {
             Cancel
           </Link>
         </p>
+        <p className="text-center text-sm text-muted-foreground">
+          Joined with Google, or forgot it?{" "}
+          <Link href="/forgot-password" className="font-medium text-foreground underline underline-offset-4">
+            Set one by email
+          </Link>
+        </p>
       </form>
     </AuthCard>
   );

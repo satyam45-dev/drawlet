@@ -12,6 +12,7 @@ import { getUserId, bodyOf } from "../lib/auth";
 import { roomAccess } from "../lib/rooms";
 import { callAI } from "../lib/ai-call";
 import { log } from "../lib/log";
+import { toRoom } from "../realtime";
 
 export const ai: Router = Router();
 
@@ -42,7 +43,7 @@ ai.post("/assistant", async (req, res) => {
   res.locals.userId = userId;
   if (typeof text !== "string" || !text.trim()) return void res.status(400).json({ message: "Say something first." });
 
-  const room = access.room.id;
+  const { id: room, publicId } = access.room;
   const boardView = typeof board === "string" ? board : "(the board is empty)";
   const history = await recentTurns(room);
 
@@ -64,7 +65,7 @@ ai.post("/assistant", async (req, res) => {
       });
       const diagram = clamp(result.data, theme === "dark" ? "dark" : "light");
       if (diagram.elements.length < 2) throw new Error("The model returned too little to draw.");
-      await remember(room, `Drew “${diagram.title}”.`, { action, title: diagram.title, nodes: diagram.elements.length });
+      await remember({ id: room, publicId }, userId, `Drew “${diagram.title}”.`, { action, title: diagram.title, nodes: diagram.elements.length });
       return void res.json({ action, diagram, clearFirst, model: result.model, usage: result.usage });
     }
 
@@ -72,7 +73,7 @@ ai.post("/assistant", async (req, res) => {
       const { result } = await callAI({
         userId, task: "evaluate", system: EVALUATE_SYSTEM, user: context, schema: EvaluationSchema, schemaName: "evaluation",
       });
-      await remember(room, result.data.summary, { action, findings: result.data.findings });
+      await remember({ id: room, publicId }, userId, result.data.summary, { action, findings: result.data.findings });
       return void res.json({ action, evaluation: result.data, model: result.model, usage: result.usage });
     }
 
@@ -80,14 +81,14 @@ ai.post("/assistant", async (req, res) => {
       const { result } = await callAI({
         userId, task: "edit", system: EDIT_SYSTEM, user: context, schema: EditDiffSchema, schemaName: "edit_diff",
       });
-      await remember(room, result.data.rationale, { action });
+      await remember({ id: room, publicId }, userId, result.data.rationale, { action });
       return void res.json({ action, diff: result.data, model: result.model, usage: result.usage });
     }
 
     const { result } = await callAI({
       userId, task: "chat", system: ANSWER_SYSTEM, user: context, schema: AnswerSchema, schemaName: "answer",
     });
-    await remember(room, result.data.reply, { action });
+    await remember({ id: room, publicId }, userId, result.data.reply, { action });
     return void res.json({ action, text: result.data.reply, model: result.model, usage: result.usage });
   } catch (err) {
     return void aiFailure(res, err, "assistant_failed", "The assistant could not reply.");
@@ -250,8 +251,13 @@ ai.get("/usage", async (req, res) => {
   });
 });
 
-function remember(roomId: number, message: string, meta: Record<string, unknown>) {
-  return prismaClient.chat.create({ data: { roomId, userId: null, message, kind: "ai", meta: meta as never } });
+// saves the reply and shows it to the rest of the room
+async function remember(room: { id: number; publicId: string }, askedBy: string, message: string, meta: Record<string, unknown>) {
+  const row = await prismaClient.chat.create({ data: { roomId: room.id, userId: null, message, kind: "ai", meta: meta as never } });
+  toRoom(room.publicId, JSON.stringify({
+    // userId is the asker: their client skips it, they already have the http response
+    type: "chat_message", roomId: room.publicId, id: row.id, userId: askedBy, name: "AI", kind: "ai", text: message, meta, createdAt: row.createdAt,
+  }));
 }
 
 async function recentTurns(roomId: number) {

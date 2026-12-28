@@ -1,9 +1,9 @@
-// usage: node loadtest.mjs <tokenFile> <roomIds> [sockets] [seconds]; rooms must exist
+// usage: node loadtest.mjs <tokenFile> <roomIds> [sockets] [seconds]; the ids are the ones in /canvas/ links, comma separated
 import { WebSocket } from "ws";
 import { readFileSync } from "fs";
 
 const token = readFileSync(process.argv[2], "utf8").trim().split("\n")[0];
-const ROOM_IDS = (process.argv[3] ?? "7").split(",");
+const ROOM_IDS = (process.argv[3] ?? "").split(",");
 const SOCKETS = Number(process.argv[4] ?? 50);
 const SECONDS = Number(process.argv[5] ?? 15);
 const PORT = process.env.WS_PORT ?? 8080;
@@ -42,7 +42,7 @@ const timer = setInterval(() => {
   if (!target || target.ws.readyState !== WebSocket.OPEN) return;
   target.ws.send(JSON.stringify({
     type: "board",
-    roomId: Number(target.roomId),
+    roomId: target.roomId,
     message: JSON.stringify({ erase: [JSON.stringify({ at: Date.now() })] }),
   }));
   sent++;

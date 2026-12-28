@@ -119,7 +119,7 @@ export default function Thread({ game, roomId }: { game: Game | null; roomId: st
       const res = await fetch(`${API_URL}/ai/assistant`, {
         method: "POST",
         headers: auth(roomId),
-        body: JSON.stringify({ roomId: Number(roomId), text, board: board.text, theme: game.theme }),
+        body: JSON.stringify({ roomId, text, board: board.text, theme: game.theme }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.message ?? "The assistant could not reply.");

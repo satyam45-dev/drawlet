@@ -64,7 +64,7 @@ export function RoomCanvas({ roomId }: { roomId: string }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setGate("checking");
     // a room code in the url would open a canvas that saves nowhere, so swap in the id
-    if (!/^[1-9]\d*$/.test(roomId)) {
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(roomId)) {
       axios.get(`${API_URL}/join/${encodeURIComponent(roomId)}`)
         .then((res) => (res.data.room ? router.replace(`/canvas/${res.data.room.id}`) : setGate("missing")))
         .catch(() => setGate("missing"));

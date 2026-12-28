@@ -3,7 +3,7 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { seal, open } from "@repo/ai";
 import { prismaClient } from "@repo/db/client";
-import { getUserId, JWT_SECRET, type HasHeaders } from "./auth";
+import { getUserId, JWT_SECRET, type HasHeaders } from "./auth.ts";
 
 export function signRoomToken(roomId: number, userId: string): string {
   return jwt.sign({ purpose: "room", roomId, userId }, JWT_SECRET, { expiresIn: "30d" });
@@ -18,9 +18,10 @@ export function roomTokenOk(token: unknown, roomId: number, userId: string): boo
   }
 }
 
-export function parseRoomId(raw: unknown): number | null {
+// rooms are only ever looked up by their random id (or code), never by number
+export function parseRoomId(raw: unknown): string | null {
   const s = String(raw ?? "");
-  return /^[1-9]\d{0,8}$/.test(s) ? Number(s) : null;
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s) ? s : null;
 }
 
 export const hashRoomPassword = (pw: string) => bcrypt.hash(pw, 10);
@@ -40,11 +41,11 @@ export type Denied = { status: number; body: { message: string; needsPassword?: 
 export async function roomAccess(req: HasHeaders, rawRoomId: unknown): Promise<{ userId: string; room: Room } | Denied> {
   const userId = await getUserId(req);
   if (!userId) return { status: 401, body: { message: "Unauthorized" } };
-  const id = parseRoomId(rawRoomId);
-  if (!id) return { status: 400, body: { message: "Invalid room ID" } };
-  const room = await prismaClient.room.findUnique({ where: { id } });
+  const publicId = parseRoomId(rawRoomId);
+  if (!publicId) return { status: 400, body: { message: "Invalid room ID" } };
+  const room = await prismaClient.room.findUnique({ where: { publicId } });
   if (!room) return { status: 404, body: { message: "Room not found." } };
-  if (room.password && room.adminId !== userId && !roomTokenOk(req.get("x-room-token"), id, userId)) {
+  if (room.password && room.adminId !== userId && !roomTokenOk(req.get("x-room-token"), room.id, userId)) {
     return { status: 403, body: { message: "This room is password protected.", needsPassword: true } };
   }
   return { userId, room };

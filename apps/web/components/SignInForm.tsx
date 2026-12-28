@@ -10,6 +10,7 @@ import { emailError } from "@/lib/validate";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import AuthCard from "./AuthCard";
+import AuthTabs, { LegalNote } from "./AuthTabs";
 
 export default function SignInForm() {
   const router = useRouter();
@@ -49,6 +50,7 @@ export default function SignInForm() {
 
   return (
     <AuthCard title="Sign in" subtitle="Pick up the boards you left.">
+      <AuthTabs current="/sign-in" />
       <form
         noValidate
         onSubmit={(e) => {
@@ -105,17 +107,8 @@ export default function SignInForm() {
         >
           {loading ? "Signing in…" : "Sign in"}
         </Button>
-
-        <p className="text-center text-sm text-muted-foreground">
-          Don&apos;t have an account?{" "}
-          <Link
-            href="/sign-up"
-            className="font-medium text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors hover:decoration-foreground"
-          >
-            Create an account
-          </Link>
-        </p>
       </form>
+      <LegalNote />
     </AuthCard>
   );
 }

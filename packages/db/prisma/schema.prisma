@@ -30,7 +30,10 @@ model User {
 }
 
 model Room {
+  // internal only, a sequential number can be guessed
   id       Int     @id @default(autoincrement())
+  // the id in links and the api
+  publicId String  @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   slug     String  @unique
   name     String?
   adminId  String
