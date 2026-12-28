@@ -36,7 +36,6 @@ type Preference = Partial<Record<(typeof TASKS)[number]["field"], string | null>
 };
 
 type Usage = {
-  freeUsedToday: number;
   byTask: { task: string; calls: number; costUsd: number; tokens: number }[];
 };
 
@@ -95,6 +94,9 @@ export default function KeyManager() {
     });
   };
 
+  // the newest key (listed first) is used unless another was picked
+  const activeId = pref.credentialId ?? keys[0]?.id;
+
   return (
     <div className="mx-auto max-w-2xl space-y-8 p-6">
       <div>
@@ -125,13 +127,10 @@ export default function KeyManager() {
                 </span>
                 <span className="flex items-center gap-2">
                   <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <input
-                      type="radio"
-                      name="active-key"
-                      checked={pref.credentialId === k.id}
-                      onChange={() => savePref({ credentialId: k.id })}
-                    />
-                    use this
+                    {keys.length > 1 && (
+                      <input type="radio" name="active-key" checked={k.id === activeId} onChange={() => savePref({ credentialId: k.id })} />
+                    )}
+                    {k.id === activeId ? "In use" : "Use this"}
                   </label>
                   <Button variant="ghost" size="sm" onClick={() => removeKey(k.id)}>Remove</Button>
                 </span>
@@ -159,11 +158,6 @@ export default function KeyManager() {
       {usage && (
         <section className="space-y-2">
           <h2 className="text-sm font-medium">Usage, last 30 days</h2>
-          {keys.length === 0 && (
-            <p className="text-xs text-muted-foreground">
-              {usage.freeUsedToday} free call{usage.freeUsedToday === 1 ? "" : "s"} used today.
-            </p>
-          )}
           {usage.byTask.length === 0 ? (
             <p className="text-xs text-muted-foreground">No AI calls yet.</p>
           ) : (

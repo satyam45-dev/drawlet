@@ -183,6 +183,8 @@ ai.post("/keys", async (req, res) => {
       },
       select: { id: true, provider: true, label: true, last4: true, createdAt: true },
     });
+    // no choice means the newest key, so the one just added is now in use
+    await prismaClient.aIPreference.updateMany({ where: { userId: res.locals.userId }, data: { credentialId: null } });
     return void res.status(201).json(created);
   } catch {
     return void res.status(409).json({ message: "You have already added that key." });
@@ -227,21 +229,15 @@ ai.get("/usage", async (req, res) => {
   const userId = res.locals.userId;
   const since = new Date();
   since.setDate(since.getDate() - 30);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
 
-  const [rows, freeUsedToday] = await Promise.all([
-    prismaClient.aIUsage.groupBy({
-      by: ["task"],
-      where: { userId, createdAt: { gte: since } },
-      _count: true,
-      _sum: { costUsd: true, inputTokens: true, outputTokens: true },
-    }),
-    prismaClient.aIUsage.count({ where: { userId, credentialId: null, createdAt: { gte: today } } }),
-  ]);
+  const rows = await prismaClient.aIUsage.groupBy({
+    by: ["task"],
+    where: { userId, createdAt: { gte: since } },
+    _count: true,
+    _sum: { costUsd: true, inputTokens: true, outputTokens: true },
+  });
 
   return void res.json({
-    freeUsedToday,
     byTask: rows.map((r) => ({
       task: r.task,
       calls: r._count,
