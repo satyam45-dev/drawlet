@@ -16,7 +16,6 @@ type Turn = {
   who: "you" | "ai" | "them";
   name: string;
   text: string;
-  streaming?: boolean;
   diagram?: { title: string; nodes: number; centre: { x: number; y: number } };
   proposedShapes?: Shape[];
   // placing it replaces everything already on the board
@@ -112,7 +111,7 @@ export default function Thread({ game, roomId }: { game: Game | null; roomId: st
     setBusy(true);
 
     const board = serializeBoard(game.existingShapes);
-    game.sendChat(text, board.text);
+    game.sendChat(text);
     say({ id: `me-${Date.now()}`, who: "you", name: "You", text });
 
     try {
@@ -269,7 +268,6 @@ export default function Thread({ game, roomId }: { game: Game | null; roomId: st
                   </span>
                 )}
                 <span className="text-[12px] font-medium">{t.name}</span>
-                {t.streaming && <span className="text-[11px] text-muted-foreground">writing</span>}
               </div>
             )}
 

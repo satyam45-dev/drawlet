@@ -242,8 +242,8 @@ export class Game {
   }
 
   // one history entry and one frame, so a generated diagram is a single undo
-  sendChat(text: string, board: string) {
-    this.socket.send(JSON.stringify({ type: "chat_message", roomId: this.roomId, text, board }));
+  sendChat(text: string) {
+    this.socket.send(JSON.stringify({ type: "chat_message", roomId: this.roomId, text }));
   }
 
   broadcastAIActivity(state: "generating" | "idle") {
@@ -1225,7 +1225,7 @@ export class Game {
       console.error(`[draw] a change to room ${msg.roomId} failed to save — it will not persist or sync to other clients.`);
       return;
     }
-    if (msg.type?.startsWith("chat_") || msg.type?.startsWith("ai_stream")) {
+    if (msg.type?.startsWith("chat_")) {
       this.onChat?.(msg);
       return;
     }

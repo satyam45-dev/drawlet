@@ -4,7 +4,6 @@ import { prismaClient } from "@repo/db/client";
 import { verifyLogin } from "./lib/auth";
 import { parseRoomId, roomTokenOk } from "./lib/rooms";
 import { startBus, publish, markPresent, markAbsent, presentIn, busEnabled } from "./bus";
-import { runAI } from "./ai-relay";
 
 const metrics = { connections: 0, messages: 0, startedAt: Date.now() };
 
@@ -204,19 +203,6 @@ wss.on("connection", function connection(ws, request) {
           text,
           createdAt: row.createdAt,
         }));
-
-        if (/(^|\s)@ai\b/i.test(text)) {
-          // fire and forget, the reply streams on its own
-          void runAI({
-            roomId: dbId,
-            publicId: roomId,
-            userId,
-            name: user.name,
-            question: text.replace(/(^|\s)@ai\b/i, " ").trim(),
-            board: String(parsedData.board ?? "(not provided)"),
-            emit: (payload) => toRoom(roomId, payload),
-          });
-        }
         return;
       }
 
