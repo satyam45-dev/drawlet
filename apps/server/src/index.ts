@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import { auth } from "./routes/auth";
+import { google } from "./routes/google";
 import { rooms } from "./routes/rooms";
 import { ai } from "./routes/ai";
 import { uploads } from "./routes/uploads";
@@ -18,6 +19,7 @@ app.use(express.json({ limit: "2mb" }));
 app.get("/health", (_req, res) => void res.send("ok"));
 app.get("/metrics", (_req, res) => void res.json({ ...stats(), models: activeModels() }));
 
+app.use("/auth/google", google);
 app.use("/auth", auth);
 app.use("/ai", ai);
 app.use(rooms);

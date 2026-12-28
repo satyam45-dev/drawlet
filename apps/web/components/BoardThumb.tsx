@@ -103,7 +103,7 @@ function ShapeEl({ s, w }: { s: Shape; w: number }) {
 
 export type BoardSummary = { shapes: Shape[] } | null;
 
-export function useBoard(roomId: number) {
+export function useBoard(roomId: string) {
   const [board, setBoard] = useState<BoardSummary | "loading">("loading");
   useEffect(() => {
     let live = true;

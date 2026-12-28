@@ -13,6 +13,8 @@ type Emit = (payload: string) => void;
 
 export async function runAI(opts: {
   roomId: number;
+  // what clients know the room by
+  publicId: string;
   userId: string;
   name: string;
   question: string;
@@ -21,14 +23,14 @@ export async function runAI(opts: {
 }) {
   const key = String(opts.roomId);
   if (busy.has(key)) {
-    opts.emit(JSON.stringify({ type: "ai_stream_error", roomId: opts.roomId, kind: "busy" }));
+    opts.emit(JSON.stringify({ type: "ai_stream_error", roomId: opts.publicId, kind: "busy" }));
     return;
   }
   busy.add(key);
 
   const correlationId = randomUUID();
   opts.emit(JSON.stringify({
-    type: "ai_stream_start", roomId: opts.roomId, correlationId, invokedBy: opts.name,
+    type: "ai_stream_start", roomId: opts.publicId, correlationId, invokedBy: opts.name,
   }));
 
   let full = "";
@@ -38,7 +40,7 @@ export async function runAI(opts: {
   // batch tokens into flushes instead of one frame per token per member
   const flush = () => {
     if (!pending) return;
-    opts.emit(JSON.stringify({ type: "ai_stream_delta", roomId: opts.roomId, correlationId, text: pending }));
+    opts.emit(JSON.stringify({ type: "ai_stream_delta", roomId: opts.publicId, correlationId, text: pending }));
     pending = "";
   };
 
@@ -77,13 +79,13 @@ export async function runAI(opts: {
 
     // clients replace rather than append, so a dropped delta heals
     opts.emit(JSON.stringify({
-      type: "ai_stream_end", roomId: opts.roomId, correlationId,
+      type: "ai_stream_end", roomId: opts.publicId, correlationId,
       id: row.id, text: full, createdAt: row.createdAt,
     }));
   } catch (err) {
     clearTimeout(timer);
     opts.emit(JSON.stringify({
-      type: "ai_stream_error", roomId: opts.roomId, correlationId,
+      type: "ai_stream_error", roomId: opts.publicId, correlationId,
       kind: (err as { kind?: string })?.kind ?? "unknown",
     }));
   } finally {

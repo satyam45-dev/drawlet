@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import axios from "axios";
 import { API_URL } from "@/config";
 import { emailError } from "@/lib/validate";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import AuthCard from "./AuthCard";
+import AuthTabs, { LegalNote } from "./AuthTabs";
 
 // step 1 of sign-up: name and email. The emailed link opens /verify-email, where the password is chosen.
 export default function SignUpForm() {
@@ -64,6 +64,7 @@ export default function SignUpForm() {
 
   return (
     <AuthCard title="Create your account" subtitle="Free. We'll email you a link to set your password.">
+      <AuthTabs current="/sign-up" />
       <form
         noValidate
         onSubmit={(e) => {
@@ -100,17 +101,8 @@ export default function SignUpForm() {
         <Button className="w-full" type="submit" disabled={loading}>
           {loading ? "Sending link…" : "Continue"}
         </Button>
-
-        <p className="text-center text-sm text-muted-foreground">
-          Already have an account?{" "}
-          <Link
-            href="/sign-in"
-            className="font-medium text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors hover:decoration-foreground"
-          >
-            Sign in
-          </Link>
-        </p>
       </form>
+      <LegalNote />
     </AuthCard>
   );
 }

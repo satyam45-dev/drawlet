@@ -13,8 +13,8 @@ export const rooms: Router = Router();
 const SLUG_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789";
 const MESSAGES_PAGE = 50;
 
-const publicRoom = (room: { id: number; slug: string; name: string | null; password: string | null }) =>
-  ({ id: room.id, slug: room.slug, name: room.name, hasPassword: !!room.password });
+const publicRoom = (room: { publicId: string; slug: string; name: string | null; password: string | null }) =>
+  ({ id: room.publicId, slug: room.slug, name: room.name, hasPassword: !!room.password });
 
 // rehash a legacy plain-text password on first correct use
 async function checkRoomPassword(room: { id: number; password: string | null }, given: unknown) {
@@ -32,8 +32,9 @@ rooms.get("/rooms", async (req, res) => {
 
   const owned = await prismaClient.room.findMany({ where: { adminId: userId }, orderBy: { createdAt: "desc" } });
   return void res.json({
-    rooms: owned.map(({ password, passwordSealed, ...room }) => ({
+    rooms: owned.map(({ password, passwordSealed, publicId, ...room }) => ({
       ...room,
+      id: publicId,
       hasPassword: !!password,
       password: password ? openRoomPassword(passwordSealed) : null,
     })),
@@ -62,7 +63,7 @@ rooms.post("/rooms", async (req, res) => {
       passwordSealed: password ? sealRoomPassword(password) : null,
     },
   });
-  return void res.json({ roomId: room.id, slug: room.slug, password: password || null });
+  return void res.json({ roomId: room.publicId, slug: room.slug, password: password || null });
 });
 
 rooms.get("/join/:slug", async (req, res) => {
@@ -82,7 +83,7 @@ rooms.post("/join/:slug", async (req, res) => {
     if (typeof password !== "string" || !password) return void res.status(401).json({ message: "This room is password protected." });
     if (!(await checkRoomPassword(room, password))) return void res.status(401).json({ message: "Incorrect room password." });
   }
-  return void res.json({ roomId: room.id, roomToken: signRoomToken(room.id, userId) });
+  return void res.json({ roomId: room.publicId, roomToken: signRoomToken(room.id, userId) });
 });
 
 rooms.post("/rooms/:roomId/access", async (req, res) => {
@@ -93,7 +94,7 @@ rooms.post("/rooms/:roomId/access", async (req, res) => {
   if (access.status !== 403) return void res.status(access.status).json(access.body);
 
   const { password } = bodyOf(req);
-  const room = await prismaClient.room.findUnique({ where: { id: parseRoomId(req.params.roomId)! } });
+  const room = await prismaClient.room.findUnique({ where: { publicId: parseRoomId(req.params.roomId)! } });
   const userId = await getUserId(req);
   if (!room || !userId || !(await checkRoomPassword(room, password))) {
     return void res.status(403).json({ message: "Incorrect room password.", needsPassword: true });

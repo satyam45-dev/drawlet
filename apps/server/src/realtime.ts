@@ -2,7 +2,7 @@ import type { IncomingMessage, Server } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { prismaClient } from "@repo/db/client";
 import { verifyLogin } from "./lib/auth";
-import { roomTokenOk } from "./lib/rooms";
+import { parseRoomId, roomTokenOk } from "./lib/rooms";
 import { startBus, publish, markPresent, markAbsent, presentIn, busEnabled } from "./bus";
 import { runAI } from "./ai-relay";
 
@@ -12,7 +12,7 @@ export function stats() {
   return {
     openSockets: users.filter((u) => u.ws.readyState === WebSocket.OPEN).length,
     connectionsTotal: metrics.connections,
-    rooms: new Set(users.flatMap((u) => u.rooms)).size,
+    rooms: new Set(users.flatMap((u) => [...u.rooms.keys()])).size,
     boardMessages: metrics.messages,
     uptimeSeconds: Math.round((Date.now() - metrics.startedAt) / 1000),
     busEnabled: busEnabled(),
@@ -21,7 +21,8 @@ export function stats() {
 
 interface User {
   ws: WebSocket;
-  rooms: string[];
+  // joined rooms, public id to database id
+  rooms: Map<string, number>;
   userId: string;
   name: string;
 }
@@ -29,14 +30,14 @@ interface User {
 const users: User[] = [];
 
 // published to the bus so other instances deliver it, then sent to local sockets
-function toRoom(roomId: string, payload: string) {
+export function toRoom(roomId: string, payload: string) {
   publish(roomId, payload);
   deliverLocally(roomId, payload);
 }
 
 function deliverLocally(roomId: string, payload: string) {
   users.forEach((u) => {
-    if (!u.rooms.includes(roomId) || u.ws.readyState !== WebSocket.OPEN) return;
+    if (!u.rooms.has(roomId) || u.ws.readyState !== WebSocket.OPEN) return;
     // a slow reader must not grow an unbounded send buffer
     if (u.ws.bufferedAmount > 1_000_000) return;
     u.ws.send(payload);
@@ -50,21 +51,16 @@ const MAX_TIMEOUT = 2_147_483_647;
 const CLOSE_INVALID = 4001;
 const CLOSE_EXPIRED = 4002;
 
-function roomKey(raw: unknown): string | null {
-  const s = String(raw ?? "");
-  return /^[1-9]\d{0,8}$/.test(s) ? s : null;
-}
-
-// owner, anyone if the room has no password, or a holder of a valid room pass
-async function mayJoin(roomId: number, userId: string, roomToken: unknown): Promise<boolean> {
-  const room = await prismaClient.room.findUnique({ where: { id: roomId }, select: { adminId: true, password: true } });
-  if (!room) return false;
-  return !room.password || room.adminId === userId || roomTokenOk(roomToken, roomId, userId);
+// the room's database id for its owner, anyone if it has no password, or a holder of a valid room pass
+async function mayJoin(publicId: string, userId: string, roomToken: unknown): Promise<number | null> {
+  const room = await prismaClient.room.findUnique({ where: { publicId }, select: { id: true, adminId: true, password: true } });
+  if (!room) return null;
+  return !room.password || room.adminId === userId || roomTokenOk(roomToken, room.id, userId) ? room.id : null;
 }
 
 async function broadcastPresence(roomId: string) {
   // reconnects can leave a stale entry, so dedupe by userId
-  const roomUsers = users.filter((u) => u.rooms.includes(roomId) && u.ws.readyState === WebSocket.OPEN);
+  const roomUsers = users.filter((u) => u.rooms.has(roomId) && u.ws.readyState === WebSocket.OPEN);
   const local = Array.from(new Map(roomUsers.map((u) => [u.userId, u])).values())
     .map((u) => ({ userId: u.userId, name: u.name }));
 
@@ -102,7 +98,7 @@ wss.on("connection", function connection(ws, request) {
   const ready = Promise.resolve(authOf.get(request) ?? null).then((auth) => {
     if (!auth) { ws.close(CLOSE_INVALID, "invalid token"); return false; }
     userId = auth.userId;
-    users.push({ userId, rooms: [], ws, name: "Anonymous" });
+    users.push({ userId, rooms: new Map(), ws, name: "Anonymous" });
     metrics.connections++;
     armExpiry(auth.expiresAt);
     return true;
@@ -146,12 +142,13 @@ wss.on("connection", function connection(ws, request) {
       if (parsedData.type === "join_room") {
         const user = users.find((x) => x.ws === ws);
         if (!user) return;
-        const roomId = roomKey(parsedData.roomId);
-        if (!roomId || !(await mayJoin(Number(roomId), userId, parsedData.roomToken))) {
+        const roomId = parseRoomId(parsedData.roomId);
+        const dbId = roomId && (await mayJoin(roomId, userId, parsedData.roomToken));
+        if (!roomId || !dbId) {
           ws.send(JSON.stringify({ type: "join_denied", roomId: parsedData.roomId }));
           return;
         }
-        if (!user.rooms.includes(roomId)) user.rooms.push(roomId);
+        user.rooms.set(roomId, dbId);
         if (typeof parsedData.name === "string") user.name = parsedData.name;
         await markPresent(roomId, user.userId, user.name);
         await broadcastPresence(roomId);
@@ -162,8 +159,7 @@ wss.on("connection", function connection(ws, request) {
         const user = users.find((x) => x.ws === ws);
         if (!user) return;
         const roomId = String(parsedData.roomId);
-        if (!user.rooms.includes(roomId)) return;
-        user.rooms = user.rooms.filter((r) => r !== roomId);
+        if (!user.rooms.delete(roomId)) return;
         await markAbsent(roomId, user.userId);
         await broadcastPresence(roomId);
         return;
@@ -173,7 +169,7 @@ wss.on("connection", function connection(ws, request) {
       if (parsedData.type === "ai_activity") {
         const user = users.find((x) => x.ws === ws);
         const roomId = String(parsedData.roomId);
-        if (!user || !user.rooms.includes(roomId)) return;
+        if (!user || !user.rooms.has(roomId)) return;
         const payload = JSON.stringify({
           type: "ai_activity",
           roomId: parsedData.roomId,
@@ -187,17 +183,18 @@ wss.on("connection", function connection(ws, request) {
       if (parsedData.type === "chat_message") {
         const user = users.find((x) => x.ws === ws);
         // only into rooms this socket joined, which is where access is checked
-        if (!user || !user.rooms.includes(String(parsedData.roomId))) return;
-        const roomId = Number(parsedData.roomId);
+        const roomId = String(parsedData.roomId);
+        const dbId = user?.rooms.get(roomId);
+        if (!user || !dbId) return;
         const text = String(parsedData.text ?? "").slice(0, 2000).trim();
         if (!text) return;
 
         const row = await prismaClient.chat.create({
-          data: { roomId, userId, message: text, kind: "user" },
+          data: { roomId: dbId, userId, message: text, kind: "user" },
           select: { id: true, createdAt: true },
         });
 
-        toRoom(String(roomId), JSON.stringify({
+        toRoom(roomId, JSON.stringify({
           type: "chat_message",
           roomId,
           id: row.id,
@@ -211,12 +208,13 @@ wss.on("connection", function connection(ws, request) {
         if (/(^|\s)@ai\b/i.test(text)) {
           // fire and forget, the reply streams on its own
           void runAI({
-            roomId,
+            roomId: dbId,
+            publicId: roomId,
             userId,
             name: user.name,
             question: text.replace(/(^|\s)@ai\b/i, " ").trim(),
             board: String(parsedData.board ?? "(not provided)"),
-            emit: (payload) => toRoom(String(roomId), payload),
+            emit: (payload) => toRoom(roomId, payload),
           });
         }
         return;
@@ -224,9 +222,10 @@ wss.on("connection", function connection(ws, request) {
 
       if (parsedData.type === "board") {
         const user = users.find((x) => x.ws === ws);
-        if (!user || !user.rooms.includes(String(parsedData.roomId)) || typeof parsedData.message !== "string") return;
+        const roomId = String(parsedData.roomId);
+        const dbId = user?.rooms.get(roomId);
+        if (!dbId || typeof parsedData.message !== "string") return;
         metrics.messages++;
-        const roomId = Number(parsedData.roomId);
         let message = parsedData.message;
         let body: Record<string, unknown>;
         try { body = JSON.parse(message); } catch { return; }
@@ -235,7 +234,7 @@ wss.on("connection", function connection(ws, request) {
         const isSnapshot = body.snapshot === true;
         if (isSnapshot) {
           const last = await prismaClient.boardEvent.findFirst({
-            where: { roomId, kind: { not: "snapshot" } }, orderBy: { id: "desc" }, select: { id: true },
+            where: { roomId: dbId, kind: { not: "snapshot" } }, orderBy: { id: "desc" }, select: { id: true },
           });
           body.upTo = Math.max(0, Math.min(Number(body.upTo) || 0, last?.id ?? 0));
           message = JSON.stringify(body);
@@ -247,7 +246,7 @@ wss.on("connection", function connection(ws, request) {
         for (let attempt = 0; attempt < 2 && !persisted; attempt++) {
           try {
             const kind = isSnapshot ? "snapshot" : "erase" in body ? "shape_erase" : "shape_upsert";
-            await prismaClient.boardEvent.create({ data: { roomId, userId, kind, payload: message } });
+            await prismaClient.boardEvent.create({ data: { roomId: dbId, userId, kind, payload: message } });
             persisted = true;
           } catch (err) {
             lastErr = err;
@@ -256,7 +255,7 @@ wss.on("connection", function connection(ws, request) {
         }
 
         if (!persisted) {
-          console.error(`[ws] failed to persist board event for room ${roomId} after retry:`, lastErr);
+          console.error(`[ws] failed to persist board event for room ${dbId} after retry:`, lastErr);
           // never broadcast what didn't save, a reload would diverge from what others saw
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "board_failed", roomId }));
@@ -267,7 +266,7 @@ wss.on("connection", function connection(ws, request) {
         // snapshots are a storage detail, nobody needs them pushed
         if (isSnapshot) return;
 
-        toRoom(String(roomId), JSON.stringify({ type: "board", message, roomId }));
+        toRoom(roomId, JSON.stringify({ type: "board", message, roomId }));
       }
     } catch (err) {
       console.error("[ws] message handler error:", err);
@@ -277,7 +276,7 @@ wss.on("connection", function connection(ws, request) {
   ws.on("close", async () => {
     const user = users.find((u) => u.ws === ws);
     if (!user) return;
-    const rooms = [...user.rooms];
+    const rooms = [...user.rooms.keys()];
     users.splice(users.indexOf(user), 1);
     for (const roomId of rooms) {
       await markAbsent(roomId, user.userId);

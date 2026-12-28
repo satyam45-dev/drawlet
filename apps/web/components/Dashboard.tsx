@@ -33,7 +33,7 @@ const Github = createLucideIcon("github", [
 ]);
 
 interface Room {
-  id: number;
+  id: string;
   slug: string;
   name: string | null;
   adminId: string;
@@ -56,7 +56,7 @@ export default function Dashboard() {
   const [showCreatePassword, setShowCreatePassword] = useState(false);
   const [createError, setCreateError] = useState("");
   const [creating, setCreating] = useState(false);
-  const [createdRoom, setCreatedRoom] = useState<{ id: number; slug: string; name: string; password: string | null } | null>(null);
+  const [createdRoom, setCreatedRoom] = useState<{ id: string; slug: string; name: string; password: string | null } | null>(null);
   const [showCreatedPassword, setShowCreatedPassword] = useState(false);
 
   const [joinSlug, setJoinSlug] = useState("");
@@ -65,7 +65,7 @@ export default function Dashboard() {
   const [joinError, setJoinError] = useState("");
   const [joining, setJoining] = useState(false);
 
-  const [copiedId, setCopiedId] = useState<number | string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const shown = q ? rooms.filter((r) => (r.name ?? "").toLowerCase().includes(q) || r.slug.toLowerCase().includes(q)) : rooms;

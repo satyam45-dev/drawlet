@@ -12,8 +12,7 @@ const run = () =>
     const child = execFile(
       "npx",
       ["--yes", "dotenv", "-e", "../../.env", "--",
-       "npx", "--yes", "prisma", "db", "execute",
-       "--schema", "prisma/schema.prisma", "--stdin"],
+       "npx", "--yes", "prisma", "db", "execute", "--stdin"],
       { cwd: dbDir, timeout: 60_000 },
       (err) => resolve(!err),
     );

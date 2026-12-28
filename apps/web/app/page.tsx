@@ -190,7 +190,11 @@ export default function Page() {
             </div>
           </div>
           <div className="mt-12 border-t border-border pt-6 text-xs text-muted-foreground">
-            <p>© {new Date().getFullYear()} Drawlet</p>
+            <p className="flex flex-wrap gap-x-5 gap-y-2">
+              <span>© {new Date().getFullYear()} Drawlet</span>
+              <Link href="/privacy" className="transition-colors hover:text-foreground">Privacy</Link>
+              <Link href="/terms" className="transition-colors hover:text-foreground">Terms</Link>
+            </p>
           </div>
         </div>
       </footer>
