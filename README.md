@@ -58,13 +58,27 @@ packages/
   eslint-config/  typescript-config/
 ```
 
-```
- browser ──HTTP──▶ apps/server ──▶ PostgreSQL
-    │                  ▲
-    └──WebSocket───────┘   (Redis fan-out when more than one instance)
-```
+## Architecture
 
-The web app only renders. Reads and writes go through `apps/server`, which owns the database, auth, AI calls and the socket. The one exception is image and video files: the server signs the upload and the browser sends the file straight to Cloudinary.
+![Drawlet architecture: browsers talk to one Node.js server over HTTP and WebSocket, the server uses PostgreSQL, OpenAI, Brevo and Google, and uploads go from the browser to Cloudinary](docs/architecture/architecture.svg)
+
+The website runs on Vercel, the server on Render and PostgreSQL on Neon. The web app only renders. Reads and writes go through `apps/server`, which owns the database, auth, AI calls and the socket. The one exception is image and video files: the server signs the upload and the browser sends the file straight to Cloudinary. With `REDIS_URL` set, several server instances share rooms through Redis pub/sub.
+
+### One stroke
+
+![A board change is sent over the WebSocket, saved to PostgreSQL, and only then sent to everyone in the room](docs/architecture/live-stroke.svg)
+
+A change is saved first and sent second. If saving fails twice, the sender is told and nobody else sees the shape. When two people change the same shape at once, the later change wins; different shapes never conflict.
+
+### Boards as events
+
+![A board is rebuilt from the newest snapshot plus the events after it](docs/architecture/event-log.svg)
+
+### Assistant edits
+
+![An assistant edit: the board becomes short text, the model returns a diff, each change is checked, shown as a preview, and applied only when accepted](docs/architecture/ai-edit.svg)
+
+The `.excalidraw` files next to the images in [`docs/architecture`](docs/architecture) can be edited at excalidraw.com.
 
 ## How it works
 
