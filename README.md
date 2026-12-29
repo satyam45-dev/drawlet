@@ -64,25 +64,12 @@ packages/
 
 The website runs on Vercel, the server on Render and PostgreSQL on Neon. The web app only renders. Reads and writes go through `apps/server`, which owns the database, auth, AI calls and the socket. The one exception is image and video files: the server signs the upload and the browser sends the file straight to Cloudinary. With `REDIS_URL` set, several server instances share rooms through Redis pub/sub.
 
-### One stroke
-
-![A board change is sent over the WebSocket, saved to PostgreSQL, and only then sent to everyone in the room](docs/architecture/live-stroke.svg)
-
-A change is saved first and sent second. If saving fails twice, the sender is told and nobody else sees the shape. When two people change the same shape at once, the later change wins; different shapes never conflict.
-
-### Boards as events
-
-![A board is rebuilt from the newest snapshot plus the events after it](docs/architecture/event-log.svg)
-
-### Assistant edits
-
-![An assistant edit: the board becomes short text, the model returns a diff, each change is checked, shown as a preview, and applied only when accepted](docs/architecture/ai-edit.svg)
-
-The `.excalidraw` files next to the images in [`docs/architecture`](docs/architecture) can be edited at excalidraw.com.
+The diagram can be edited at excalidraw.com from [`architecture.excalidraw`](docs/architecture/architecture.excalidraw).
 
 ## How it works
 
 - **Boards are event logs.** Each add, edit, erase or reorder is one row, saved before it is broadcast. Opening a room replays the rows. Once 500 or more have piled up, the client that loaded them saves a snapshot, and later loads start from there.
+- **Save first, send second.** If saving a change fails twice, the sender is told and nobody else sees the shape. When two people change the same shape at once, the later change wins; different shapes never conflict.
 - **Room access is checked on the server.** Rooms have random ids in links and the API, so they can't be found by counting. Joining a room returns a signed pass, and both the REST routes and the socket check it for password-protected rooms.
 - **Your OpenAI key is encrypted** with AES-256-GCM before it is stored, checked with OpenAI first, and never sent back to the browser. Only the last four characters are shown.
 - **Assistant requests are routed first.** A small call decides between draw, review, edit and answer, then a second call does the work. Each account gets 6 model calls a minute by default (`AI_CALLS_PER_MINUTE`).
